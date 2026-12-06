@@ -105,6 +105,12 @@ class TopicWidget(QWidget):
             self._column_index[column_name] = len(self._column_index)
         self.topics_tree_widget.setColumnHidden(self._column_index['_msg_order'], True)
 
+        # Top-level topic names to check (start monitoring) as soon as they
+        # next appear in the tree -- populated by restore_settings() from a
+        # saved perspective, since the topic may not be published yet (or
+        # discovered yet) at restore time.
+        self._checked_topics_to_restore = set()
+
         # init and start update timer
         self._timer_refresh_topics = QTimer(self)
         self._timer_refresh_topics.timeout.connect(self.refresh_topics)
@@ -159,6 +165,7 @@ class TopicWidget(QWidget):
 
         # start new topic dict
         new_topics = {}
+        newly_created_topic_names = []
 
         for topic_name, topic_types in topic_list:
             # if topic is new or has changed its type
@@ -181,6 +188,7 @@ class TopicWidget(QWidget):
                     'info': topic_info,
                     'type': topic_types[0],
                 }
+                newly_created_topic_names.append(topic_name)
             else:
                 # This topic has been seen before.  Check whether we are the only subscriber;
                 # if so, we set it to be deleted below.  If there are any other publishers or
@@ -207,6 +215,15 @@ class TopicWidget(QWidget):
 
         # switch to new topic dict
         self._topics = new_topics
+
+        # Re-check any top-level items just (re)created that were checked in
+        # a previously saved perspective. Must happen only now, after
+        # self._topics holds the new dict: checking an item synchronously
+        # calls _toggle_monitoring(), which looks the topic up there.
+        if self._checked_topics_to_restore:
+            for topic_name in newly_created_topic_names:
+                if topic_name in self._checked_topics_to_restore:
+                    self._tree_items[topic_name].setCheckState(0, Qt.Checked)
 
         self._update_topics_data()
 
@@ -424,11 +441,25 @@ class TopicWidget(QWidget):
         header_state = self.topics_tree_widget.header().saveState()
         instance_settings.set_value('tree_widget_header_state', header_state)
 
+        checked_topics = [
+            topic_name for topic_name in self._topics
+            if self._tree_items[topic_name].checkState(0) == Qt.Checked
+        ]
+        instance_settings.set_value('checked_topics', repr(checked_topics))
+
     def restore_settings(self, pluggin_settings, instance_settings):
         if instance_settings.contains('tree_widget_header_state'):
             header_state = instance_settings.value('tree_widget_header_state')
             if not self.topics_tree_widget.header().restoreState(header_state):
                 self._logger.warn('rqt_topic: Failed to restore header state.')
+
+        checked_topics = instance_settings.value('checked_topics', '[]')
+        try:
+            self._checked_topics_to_restore = set(eval(checked_topics))
+        except Exception:
+            self._logger.warn(
+                'rqt_topic: Failed to restore checked topics from "%s"' % (checked_topics,))
+            self._checked_topics_to_restore = set()
 
 
 class TreeWidgetItem(QTreeWidgetItem):
