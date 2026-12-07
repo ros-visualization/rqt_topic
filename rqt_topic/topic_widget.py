@@ -57,7 +57,6 @@ from rqt_topic.buttons.toggle_pause import TogglePause
 from rqt_topic.models.message import MessageModel
 from rqt_topic.models.message_detail import MessageDetailModel, MessageDetailProxy
 from rqt_topic.models.message_list import MessageListModel, MessageListProxy
-from rqt_topic.models.topic import TopicModel
 from rqt_topic.models.topic_list import TopicListModel, TopicListProxy
 
 from rqt_topic.views.message_detail import MessageDetailView
@@ -197,7 +196,8 @@ class TopicWidget(QWidget):
         self.search_for_topics_timer.start(500)
 
     def shutdown_plugin(self):
-        pass
+        self.search_for_topics_timer.stop()
+        self.topic_list_model.shutdown()
 
     def save_settings(self, plugin_settings, instance_settings):
         pass
@@ -250,41 +250,30 @@ class TopicWidget(QWidget):
     def pause(self):
         """Pause all topic workers."""
         self.topics_being_monitored = []
-        for topic_name, topic_worker in self.topic_list_model.workers.items():
-            if topic_worker.topic in self.topic_list_model.topics:
-                topic_worker.topic.monitor = False
-                topic_worker.stop()
-                self.topics_being_monitored.append(topic_worker.topic)
-                log.info(f'Paused worker for topic `{topic_worker.topic.name}`')
-
-        if not self.topic_list_model.monitoring():
-            [
-                self.topic_list_model.delete_topic_worker(topic)
-                for topic in self.topics_being_monitored
-            ]
+        for topic_worker in list(self.topic_list_model.workers.values()):
+            topic = topic_worker.topic
+            self.topic_list_model.delete_topic_worker(topic)
+            topic.monitor = False
+            self.topics_being_monitored.append(topic)
+            log.info(f'Paused worker for topic `{topic.name}`')
 
     def resume(self):
         """Resume all topic workers."""
         for topic in self.topics_being_monitored:
+            if not any(t is topic for t in self.topic_list_model.topics):
+                # Topic is no longer available
+                continue
             topic.monitor = True
             self.topic_list_model.create_topic_worker(topic)
             self.topic_list_model.update_topic(topic)
             log.info(f'Resuming worker for topic `{topic.name}`')
+        self.topics_being_monitored = []
 
     @Slot()
     def refresh_topics(self):
         """Search for topics and if found, update topics model and view."""
         available_topics = self.node.get_topic_names_and_types() if rclpy.ok() else []
-        listed_topics = self.topic_list_model.available_topics()
-        if available_topics != listed_topics:
-            self.topic_list_model.topics = []
-            # Create the topic models
-            for name, msg_type in available_topics:
-                new_topic = TopicModel(
-                    name=name,
-                    message_type=msg_type[0],
-                )
-                self.topic_list_model.update_topic(new_topic)
+        self.topic_list_model.set_available_topics(available_topics)
 
         # Connect all active topic workers to the message list model
         for topic_name, topic_worker in self.topic_list_model.workers.items():
