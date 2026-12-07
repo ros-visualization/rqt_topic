@@ -111,7 +111,11 @@ class TopicWorker(QRunnable):
         Create subscriptin to the specified topic.
 
         Meant to be called in its own seperate thread via QThreadpool.
+        Calling it again while the subscription exists does nothing.
         """
+        if self.subscriber is not None:
+            return
+
         if self.executor_thread is None or not self.executor_thread.is_alive():
             # Spin node in its own thread
             self.executor_thread = threading.Thread(
@@ -140,11 +144,22 @@ class TopicWorker(QRunnable):
 
     @Slot()
     def stop(self):
-        """Stop and remove the current subscription."""
-        self.node.destroy_subscription(self.subscriber)
+        """
+        Stop the worker and release its node, subscription and executor thread.
+
+        The worker cannot be restarted afterwards, create a new one instead.
+        """
+        if self.executor is not None:
+            self.executor.shutdown()
+            self.executor = None
+        if self.executor_thread is not None:
+            self.executor_thread.join(timeout=1.0)
+            self.executor_thread = None
+        if self.node is not None:
+            # Also destroys the subscription
+            self.node.destroy_node()
+            self.node = None
         self.subscriber = None
-        self.executor.shutdown()
-        self.executor_thread = None
 
     def impl(self, data):
         self.topic.timestamp = datetime.now()

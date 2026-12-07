@@ -136,23 +136,25 @@ class TopicListModel(QAbstractTableModel):
         return True
 
     def delete_topic_worker(self, topic: TopicModel):
-        topic_worker = (
-            self.workers.pop(topic.name) if topic.name in self.workers else None
-        )
+        topic_worker = self.workers.pop(topic.name, None)
         if topic_worker:
-            topic_worker.stop()
             topic_worker.signals.update_topic.disconnect()
-            del topic_worker
+            topic_worker.stop()
 
     def create_topic_worker(self, topic: TopicModel):
-        if topic.name not in self.workers:
-            # Create worker for the current topic
-            self.workers[topic.name] = TopicWorker(
-                window_id=self.window_id, topic=topic
-            )
-        self.workers[topic.name].signals.update_topic.connect(self.update_topic)
-        # Start worker for the current topic
-        self.workers[topic.name].run()  # (topic)
+        if topic.name in self.workers:
+            # Worker already running for this topic
+            return
+        # Create and start a worker for the current topic
+        topic_worker = TopicWorker(window_id=self.window_id, topic=topic)
+        topic_worker.signals.update_topic.connect(self.update_topic)
+        self.workers[topic.name] = topic_worker
+        topic_worker.run()
+
+    def shutdown(self):
+        """Stop all topic workers."""
+        for topic_worker in list(self.workers.values()):
+            self.delete_topic_worker(topic_worker.topic)
 
     def flags(self, index):
         if not index.isValid():
@@ -183,6 +185,40 @@ class TopicListModel(QAbstractTableModel):
         """Return list of all topic names currently in model."""
         # TODO(evan.flynn): topics might have multiple different message types?
         return [(topic.name, [topic.message_type]) for topic in self.topics]
+
+    def set_available_topics(self, names_and_types):
+        """
+        Synchronize the model with the topics currently available in the ROS graph.
+
+        Topics that are still available keep their state (e.g. whether they are being
+        monitored). Topics that are gone, or changed type, are removed and their worker
+        is stopped.
+
+        :param names_and_types: list of (name, [types]) as returned by
+            `Node.get_topic_names_and_types`
+        """
+        # Only the first type of a topic is used
+        available = {name: types[0] for name, types in names_and_types if types}
+
+        for row in reversed(range(len(self.topics))):
+            topic = self.topics[row]
+            if available.get(topic.name) != topic.message_type:
+                self.delete_topic_worker(topic)
+                self.beginRemoveRows(QModelIndex(), row, row)
+                del self.topics[row]
+                self.endRemoveRows()
+
+        listed = {topic.name for topic in self.topics}
+        new_topics = [
+            TopicModel(name=name, message_type=message_type)
+            for name, message_type in available.items()
+            if name not in listed
+        ]
+        if new_topics:
+            first = len(self.topics)
+            self.beginInsertRows(QModelIndex(), first, first + len(new_topics) - 1)
+            self.topics.extend(new_topics)
+            self.endInsertRows()
 
     def headerData(self, index: int, orientation, role):
         if role == DisplayRole:
