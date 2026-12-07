@@ -37,6 +37,7 @@ from python_qt_binding import loadUi
 from python_qt_binding.QtCore import Qt, QTimer, qWarning, Slot
 from python_qt_binding.QtGui import QIcon
 from python_qt_binding.QtWidgets import QHeaderView, QMenu, QTreeWidgetItem, QWidget
+from rqt_py_common.ini_helper import pack, unpack
 from rqt_py_common.message_helpers import get_message_class
 
 from .topic_info import TopicInfo
@@ -220,12 +221,21 @@ class TopicWidget(QWidget):
         # a previously saved perspective. Must happen only now, after
         # self._topics holds the new dict: checking an item synchronously
         # calls _toggle_monitoring(), which looks the topic up there.
-        if self._checked_topics_to_restore:
-            for topic_name in newly_created_topic_names:
-                if topic_name in self._checked_topics_to_restore:
-                    self._tree_items[topic_name].setCheckState(0, Qt.Checked)
+        self._apply_checked_topics_restore(newly_created_topic_names)
 
         self._update_topics_data()
+
+    def _apply_checked_topics_restore(self, topic_names):
+        """Check items in topic_names pending restoration from a saved
+        perspective (see restore_settings() / _checked_topics_to_restore)."""
+        if not self._checked_topics_to_restore:
+            return
+        for topic_name in topic_names:
+            if topic_name not in self._checked_topics_to_restore:
+                continue
+            item = self._tree_items.get(topic_name)
+            if item is not None and item.checkState(0) != Qt.Checked:
+                item.setCheckState(0, Qt.Checked)
 
     def _update_topics_data(self):
         for topic in self._topics.values():
@@ -361,6 +371,10 @@ class TopicWidget(QWidget):
             self._topics[topic_name]['info'].start_monitoring()
         else:
             self._topics[topic_name]['info'].stop_monitoring()
+            # The user explicitly rejected this topic: forget any pending
+            # restore so a later recreation (e.g. topic type change) doesn't
+            # silently re-check it against their current wish.
+            self._checked_topics_to_restore.discard(topic_name)
 
     def _recursive_delete_widget_items(self, item):
         def _recursive_remove_items_from_tree(item):
@@ -441,11 +455,16 @@ class TopicWidget(QWidget):
         header_state = self.topics_tree_widget.header().saveState()
         instance_settings.set_value('tree_widget_header_state', header_state)
 
-        checked_topics = [
+        checked_topics = set(
             topic_name for topic_name in self._topics
             if self._tree_items[topic_name].checkState(0) == Qt.Checked
-        ]
-        instance_settings.set_value('checked_topics', repr(checked_topics))
+        )
+        # Topics restored from a previously saved perspective that haven't
+        # appeared on the system yet aren't in self._topics -- without this
+        # they'd be silently dropped if the perspective is saved again
+        # before they ever show up.
+        checked_topics |= self._checked_topics_to_restore
+        instance_settings.set_value('checked_topics', pack(sorted(checked_topics)))
 
     def restore_settings(self, pluggin_settings, instance_settings):
         if instance_settings.contains('tree_widget_header_state'):
@@ -453,13 +472,12 @@ class TopicWidget(QWidget):
             if not self.topics_tree_widget.header().restoreState(header_state):
                 self._logger.warn('rqt_topic: Failed to restore header state.')
 
-        checked_topics = instance_settings.value('checked_topics', '[]')
-        try:
-            self._checked_topics_to_restore = set(eval(checked_topics))
-        except Exception:
-            self._logger.warn(
-                'rqt_topic: Failed to restore checked topics from "%s"' % (checked_topics,))
-            self._checked_topics_to_restore = set()
+        checked_topics = unpack(instance_settings.value('checked_topics', ''))
+        self._checked_topics_to_restore = set(checked_topics)
+        # Apply to any items that already exist (e.g. the tree was already
+        # populated when restore_settings() ran); refresh_topics() handles
+        # the far more common case of topics that appear afterwards.
+        self._apply_checked_topics_restore(self._topics.keys())
 
 
 class TreeWidgetItem(QTreeWidgetItem):
