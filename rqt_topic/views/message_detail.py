@@ -41,6 +41,7 @@ class MessageDetailView(QTreeView):
         self.setModel(model)
 
         self.model.layoutChanged.connect(self.update_view)
+        self.model.modelReset.connect(self.update_view)
         self.model.dataChanged.connect(self.update_data_view)
 
         self.expandAll()
