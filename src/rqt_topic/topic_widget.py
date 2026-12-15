@@ -226,8 +226,7 @@ class TopicWidget(QWidget):
         self._update_topics_data()
 
     def _apply_checked_topics_restore(self, topic_names):
-        """Check items in topic_names pending restoration from a saved
-        perspective (see restore_settings() / _checked_topics_to_restore)."""
+        """Check the given items that are pending restoration from a saved perspective."""
         if not self._checked_topics_to_restore:
             return
         for topic_name in topic_names:
@@ -455,10 +454,10 @@ class TopicWidget(QWidget):
         header_state = self.topics_tree_widget.header().saveState()
         instance_settings.set_value('tree_widget_header_state', header_state)
 
-        checked_topics = set(
+        checked_topics = {
             topic_name for topic_name in self._topics
             if self._tree_items[topic_name].checkState(0) == Qt.Checked
-        )
+        }
         # Topics restored from a previously saved perspective that haven't
         # appeared on the system yet aren't in self._topics -- without this
         # they'd be silently dropped if the perspective is saved again
