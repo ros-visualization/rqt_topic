@@ -204,39 +204,29 @@ class TopicWorker(QRunnable):
         First call to this function expects a raw rclpy message class that has
         the `get_fields_and_field_types` method
         """
-        contents = {}
         if hasattr(msg_content, 'get_fields_and_field_types'):
-            fields_and_types = msg_content.get_fields_and_field_types()
-            contents = {
+            return {
                 field: self.recursively_parse_message(
                     msg_content=getattr(msg_content, field), content_type_str=type_str
                 )
-                for field, type_str in fields_and_types.items()
+                for field, type_str in msg_content.get_fields_and_field_types().items()
             }
-        else:
-            type_str, array_size = self.extract_array_info(content_type_str)
 
-            if array_size is None:
-                return msg_content
+        type_str, array_size = self.extract_array_info(content_type_str)
+        if array_size is None:
+            # Not an array or sequence, return the value as is
+            return msg_content
 
-            if '/' not in type_str and array_size:
-                # This is a sequence, so just display type instead of data: `sequence<type, size>`
-                return content_type_str
+        if '/' not in type_str:
+            # Array or sequence of primitive types, just display the type instead of the
+            # data (e.g. `sequence<uint8>`) to avoid passing large arrays around
+            return content_type_str
 
-            try:
-                msg_class = get_message_class(type_str)()
-            except (ValueError, TypeError):
-                msg_class = None
-
-            if hasattr(msg_class, '__slots__'):
-                contents = {
-                    index: self.recursively_parse_message(
-                        msg_content=msg_class,
-                        content_type_str=type_str,
-                    )
-                    for index in range(int(array_size))
-                }
-        return contents
+        # Array or sequence of messages, parse each of the received elements
+        return {
+            index: self.recursively_parse_message(msg_content=item, content_type_str=type_str)
+            for index, item in enumerate(msg_content)
+        }
 
     def extract_array_info(self, type_str):
         """
