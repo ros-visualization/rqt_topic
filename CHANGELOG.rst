@@ -2,8 +2,8 @@
 Changelog for package rqt_topic
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.5 (2026-12-23)
+------------------
 * Removed warnings (`#75 <https://github.com/ros-visualization/rqt_topic/issues/75>`_)
 * Contributors: Alejandro Hernández Cordero
 
