@@ -47,6 +47,26 @@ DisplayRole = Qt.ItemDataRole.DisplayRole
 Horizontal = Qt.Orientation.Horizontal
 Vertical = Qt.Orientation.Vertical
 
+DEFAULT_QUEUE_SIZE = 100
+QUEUE_SIZE_LIMIT = 1_000_000
+
+
+def parse_queue_size(text: str) -> int:
+    """Convert user input into a queue size between 1 and QUEUE_SIZE_LIMIT."""
+    try:
+        queue_size = int(text)
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(QUEUE_SIZE_LIMIT, queue_size))
+
+
+def compile_query(query: str) -> re.Pattern:
+    """Compile a search query as a regex, or as a literal if it is not a valid regex."""
+    try:
+        return re.compile(query)
+    except re.error:
+        return re.compile(re.escape(query))
+
 
 class MessageListSignals(QObject):
     updateQueueSize = Signal(int)
@@ -60,7 +80,7 @@ class MessageListModel(QAbstractTableModel):
         self.messages = messages or []
         self.columns = list(MessageModel.model_fields.keys())
         self.highlight_new_messages = True
-        self.queue_size = 100
+        self.queue_size = DEFAULT_QUEUE_SIZE
 
         self.signals = MessageListSignals()
 
@@ -110,10 +130,10 @@ class MessageListModel(QAbstractTableModel):
         return None
 
     @Slot(int)
-    def update_queue(self, queue_size: int = 100):
+    def update_queue(self, queue_size: int = DEFAULT_QUEUE_SIZE):
         """Fill the message list with dummy data up to the new input queue limit."""
-        # Update queue size with new value
-        self.queue_size = queue_size
+        # Update queue size with new value, the queue always holds at least one message
+        self.queue_size = max(1, min(QUEUE_SIZE_LIMIT, int(queue_size)))
         # In case queue size was decreased
         while len(self.messages) > self.queue_size:
             self.messages.pop(0)
@@ -167,7 +187,7 @@ class MessageListProxy(QSortFilterProxyModel):
     def update_search_filter(self, search_query: str):
         self.query_string = search_query
         # for now use the same regex for all columns, could be enhanced down the road
-        self.queryRE = re.compile(search_query)
+        self.queryRE = compile_query(search_query)
         self.invalidateFilter()
 
     def matches_query(self, value: str) -> bool:

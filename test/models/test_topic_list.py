@@ -114,3 +114,17 @@ def test_topic_list_proxy(
     assert last_row.row() == NUMBER_OF_TOPICS - 1
     assert last_row.column() == 2
     assert last_row.data() == '14.00 B/s'
+
+
+def test_update_topic_refreshes_its_own_row(topic_list):
+    changed_rows = []
+    topic_list.dataChanged.connect(
+        lambda top_left, bottom_right, *args: changed_rows.append(
+            (top_left.row(), top_left.isValid())
+        )
+    )
+    for row in (0, 7, NUMBER_OF_TOPICS - 1):
+        topic_list.update_topic(topic_list.topics[row].model_copy())
+    assert changed_rows == [
+        (0, True), (7, True), (NUMBER_OF_TOPICS - 1, True)
+    ]

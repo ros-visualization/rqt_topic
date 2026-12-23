@@ -205,7 +205,7 @@ class TopicListModel(QAbstractTableModel):
             # topic already exists, just update the data
             row = topic_names.index(topic.name)
             self.topics[row] = topic
-            self.update_row(row + 1)
+            self.update_row(row)
         else:
             # topic is new, append to the list and emit that the layout has changed
             self.topics.append(topic)

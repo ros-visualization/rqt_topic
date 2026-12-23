@@ -174,3 +174,10 @@ def test_message_detail_proxy_model(
     timestamp_index = message_detail_proxy.index(1, 0, header_index)
     assert timestamp_index.row() == -1
     assert timestamp_index.column() == -1
+
+
+@pytest.mark.parametrize('query', ['[', '(', '*', '\\'])
+def test_message_detail_invalid_regex_search(message_detail_proxy, query):
+    # Partial regexes typed in the search box must not raise
+    message_detail_proxy.update_search_filter(query)
+    message_detail_proxy.rowCount()

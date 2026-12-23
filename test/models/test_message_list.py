@@ -34,9 +34,12 @@ import pytest
 
 from rqt_topic.models.message import generate_test_msgs
 from rqt_topic.models.message_list import (
+    compile_query,
     DisplayRole,
     MessageListModel,
     MessageListProxy,
+    parse_queue_size,
+    QUEUE_SIZE_LIMIT,
 )
 
 
@@ -136,3 +139,50 @@ def test_message_list_proxy(
         )
         == '/9/test_topic'
     )
+
+
+@pytest.mark.parametrize(
+    'text, expected',
+    [
+        ('100', 100),
+        ('', 1),
+        ('-', 1),
+        ('abc', 1),
+        ('0', 1),
+        ('-5', 1),
+        ('99999999', QUEUE_SIZE_LIMIT),
+    ],
+)
+def test_parse_queue_size(text, expected):
+    queue_size = parse_queue_size(text)
+    assert queue_size == expected
+    assert isinstance(queue_size, int)
+
+
+@pytest.mark.parametrize('queue_size', [-5, 0, 1, 5, 20])
+def test_update_queue_never_empties(message_list, queue_size):
+    message_list.update_queue(queue_size)
+    assert len(message_list.messages) == max(1, queue_size)
+
+
+def test_add_new_message_with_queue_size_one(message_list):
+    message_list.update_queue(1)
+    message_list.add_new_message(generate_test_msgs(1)[0])
+    assert len(message_list.messages) == 1
+    assert message_list.messages[0].topic == '/0/test_topic'
+
+
+@pytest.mark.parametrize('query', ['[', '(', '*', 'test_topic[', '\\'])
+def test_invalid_regex_search(message_list_proxy, query):
+    # Partial regexes typed in the search box must not raise
+    message_list_proxy.update_search_filter(query)
+    assert message_list_proxy.rowCount() == 0
+
+
+def test_regex_search(message_list_proxy):
+    message_list_proxy.update_search_filter('/[12]/test')
+    assert message_list_proxy.rowCount() == 2
+
+
+def test_compile_query_falls_back_to_literal():
+    assert compile_query('a[b').search('xa[by') is not None

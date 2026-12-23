@@ -36,6 +36,7 @@ from python_qt_binding.QtCore import (
     QTimer,
     Slot,
 )
+from python_qt_binding.QtGui import QIntValidator
 from python_qt_binding.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -56,7 +57,13 @@ from rqt_topic.buttons.toggle_pause import TogglePause
 
 from rqt_topic.models.message import MessageModel
 from rqt_topic.models.message_detail import MessageDetailModel, MessageDetailProxy
-from rqt_topic.models.message_list import MessageListModel, MessageListProxy
+from rqt_topic.models.message_list import (
+    DEFAULT_QUEUE_SIZE,
+    MessageListModel,
+    MessageListProxy,
+    parse_queue_size,
+    QUEUE_SIZE_LIMIT,
+)
 from rqt_topic.models.topic import TopicModel
 from rqt_topic.models.topic_list import TopicListModel, TopicListProxy
 
@@ -69,16 +76,14 @@ Vertical = Qt.Orientation.Vertical
 log = logging.getLogger('rqt_topic')
 
 
-QUEUE_SIZE_LIMIT = 1e6
-
-
 class QueueSizeWidget(QWidget):
 
     def __init__(self):
         super().__init__()
         self.label = QLabel('Message list queue size:')
         self.input = QLineEdit()
-        self.input.setText('100')
+        self.input.setValidator(QIntValidator(1, QUEUE_SIZE_LIMIT, self.input))
+        self.input.setText(str(DEFAULT_QUEUE_SIZE))
 
         self.layout = QHBoxLayout(self)
 
@@ -159,7 +164,7 @@ class TopicWidget(QWidget):
 
         # update message list with default queue size
         self.message_list_model.signals.updateQueueSize.emit(
-            int(self.queue_size_widget.input.text())
+            parse_queue_size(self.queue_size_widget.input.text())
         )
 
         self.message_detail_model = MessageDetailModel(name='message', message={})
@@ -328,16 +333,9 @@ class TopicWidget(QWidget):
 
     @Slot(str)
     def queue_size_changed(self, queue_size_txt: str):
-        # Validate input queue size
-        if not queue_size_txt:
-            queue_size_txt = '1'
-        queue_size_int = int(queue_size_txt)
-        if queue_size_int > QUEUE_SIZE_LIMIT:
-            log.error(
-                f'Given queue size {queue_size_int} is too large (> {QUEUE_SIZE_LIMIT})'
-            )
-            queue_size_int = QUEUE_SIZE_LIMIT
-        self.message_list_model.signals.updateQueueSize.emit(queue_size_int)
+        self.message_list_model.signals.updateQueueSize.emit(
+            parse_queue_size(queue_size_txt)
+        )
 
     @Slot(str)
     def search_query_changed(self, query_text: str):

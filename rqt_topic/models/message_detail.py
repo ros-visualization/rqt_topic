@@ -43,6 +43,8 @@ from python_qt_binding.QtCore import (
     Slot,
 )
 
+from rqt_topic.models.message_list import compile_query
+
 DisplayRole = Qt.ItemDataRole.DisplayRole
 EditRole = Qt.ItemDataRole.EditRole
 ItemIsSelectable = Qt.ItemFlag.ItemIsSelectable
@@ -324,7 +326,7 @@ class MessageDetailProxy(QSortFilterProxyModel):
     def update_search_filter(self, search_query: str):
         self.query_string = search_query
         # for now use the same query for both field and content
-        self.queryRE = re.compile(search_query)
+        self.queryRE = compile_query(search_query)
         self.invalidateFilter()
 
     def matches_query(self, value: str) -> bool:
