@@ -2,6 +2,11 @@
 Changelog for package rqt_topic
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Removed warnings (`#75 <https://github.com/ros-visualization/rqt_topic/issues/75>`_)
+* Contributors: Alejandro Hernández Cordero
+
 3.0.4 (2026-10-22)
 ------------------
 * Use the SPDX identifier Apache-2.0 in license declarations (`#74 <https://github.com/ros-visualization/rqt_topic/issues/74>`_)
