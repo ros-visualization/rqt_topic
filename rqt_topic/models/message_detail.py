@@ -261,7 +261,18 @@ class MessageDetailModel(QAbstractItemModel):
 
         parent_model.message = msg
 
-        row = 0
+        parent_index = QModelIndex()
+        if parent_model is not self:
+            parent_index = self.createIndex(parent_model.row(), 0, parent_model)
+
+        # Sequence indices are integer keys, but child names are strings.
+        fields = {str(field) for field in msg}
+        for row in reversed(range(len(parent_model.children))):
+            if parent_model.children[row].name not in fields:
+                self.beginRemoveRows(parent_index, row, row)
+                del parent_model.children[row]
+                self.endRemoveRows()
+
         for field, value in msg.items():
             current_field = parent_model.get_child(field)
             if current_field is not None:
@@ -274,7 +285,8 @@ class MessageDetailModel(QAbstractItemModel):
                     message=value,
                     parent_model=parent_model,
                 )
-                self.beginInsertRows(current_field.parent(), row, row + 1)
+                row = len(parent_model.children)
+                self.beginInsertRows(parent_index, row, row)
                 parent_model.children.append(current_field)
                 self.endInsertRows()
             if isinstance(value, dict):
@@ -282,7 +294,6 @@ class MessageDetailModel(QAbstractItemModel):
                     msg=value, parent_model=current_field
                 )
             self.update_field(parent_model=parent_model, new_field=current_field)
-            row += 1
         return parent_model
 
     def update_field(

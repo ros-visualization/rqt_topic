@@ -102,6 +102,29 @@ def test_basic_message_detail_model():
     assert nsec_index.data() == '5'
 
 
+def test_nested_sequence_shrinks_and_grows():
+    model = MessageDetailModel()
+    proxy = MessageDetailProxy(model)
+
+    def update(values):
+        model.update({
+            'poses': {i: {'x': value} for i, value in enumerate(values)},
+            'frame': 'map',
+        })
+        for view in (model, proxy):
+            poses = view.index(0, 0)
+            assert view.rowCount(poses) == len(values)
+            assert view.index(1, 1).data() == 'map'
+            for i, value in enumerate(values):
+                pose = view.index(i, 0, poses)
+                assert view.index(0, 1, pose).data() == str(value)
+
+    update([1, 2, 3])
+    update([4])
+    update([])
+    update([5, 6])
+
+
 def test_message_detail_model(
     message_detail,
     # qtmodeltester
